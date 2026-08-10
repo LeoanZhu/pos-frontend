@@ -84,28 +84,36 @@ export default function OrderPanel({ order, onPaid, onClose }) {
 
   if (!order) return null;
 
-  async function handleSendToKitchen() {
+    async function handleSendToKitchen() {
     try {
-      const response = await api.patch(`/orders/${order.id}/status`, { status: 'sentToKitchen' });
-      onPaid(response.data.order);
-      onClose();
+        const response = await api.patch(`/orders/${order.id}/status`, { status: 'sentToKitchen' });
+        if (response.data.queued) {
+        setPayError('Offline — this will send once connection returns');
+        return;
+        }
+        onPaid(response.data.order);
+        onClose();
     } catch (err) {
-      setPayError(err.response?.data?.error || 'Failed to send order to kitchen');
+        setPayError(err.response?.data?.error || 'Failed to send order to kitchen');
     }
-  }
+    }
 
-  async function saveNotes() {
+    async function saveNotes() {
     if (order.customerPhone) {
-      const response = await api.patch(`/customers/by-phone/${encodeURIComponent(order.customerPhone)}/notes`, {
+        const response = await api.patch(`/customers/by-phone/${encodeURIComponent(order.customerPhone)}/notes`, {
         notes: internalNotes,
         name: order.customerName,
-      });
-      setCustomerData((prev) => (prev ? { ...prev, customer: response.data.customer } : prev));
+        });
+        if (!response.data.queued) {
+        setCustomerData((prev) => (prev ? { ...prev, customer: response.data.customer } : prev));
+        }
     } else {
-      const response = await api.patch(`/orders/${order.id}/internal-notes`, { internalNotes });
-      onPaid(response.data.order);
+        const response = await api.patch(`/orders/${order.id}/internal-notes`, { internalNotes });
+        if (!response.data.queued) {
+        onPaid(response.data.order);
+        }
     }
-  }
+    }
 
   async function handleSaveNotes() {
     try {
@@ -140,26 +148,35 @@ export default function OrderPanel({ order, onPaid, onClose }) {
     }
   }
 
-  async function handleRemoveItem(itemId) {
+    async function handleRemoveItem(itemId) {
     try {
-      const response = await api.delete(`/orders/${order.id}/items/${itemId}`);
-      onPaid(response.data.order);
+        const response = await api.delete(`/orders/${order.id}/items/${itemId}`);
+        if (response.data.queued) {
+        setAddError('Offline — item will be removed once connection returns');
+        return;
+        }
+        onPaid(response.data.order);
     } catch (err) {
-      setAddError(err.response?.data?.error || 'Failed to remove item');
+        setAddError(err.response?.data?.error || 'Failed to remove item');
     }
-  }
+}
 
-  async function handleConfirmCancel() {
+    async function handleConfirmCancel() {
     try {
-      const response = await api.patch(`/orders/${order.id}/cancel`);
-      onPaid(response.data.order);
-      setShowCancelConfirm(false);
-      onClose();
+        const response = await api.patch(`/orders/${order.id}/cancel`);
+        if (response.data.queued) {
+        setPayError('Offline — cancellation will apply once connection returns');
+        setShowCancelConfirm(false);
+        return;
+        }
+        onPaid(response.data.order);
+        setShowCancelConfirm(false);
+        onClose();
     } catch (err) {
-      setPayError(err.response?.data?.error || 'Failed to cancel order');
-      setShowCancelConfirm(false);
+        setPayError(err.response?.data?.error || 'Failed to cancel order');
+        setShowCancelConfirm(false);
     }
-  }
+    }
 
   function openDiscountModal() {
     setDiscountModalType(order.discountType || 'percent');
@@ -199,48 +216,59 @@ export default function OrderPanel({ order, onPaid, onClose }) {
     }
   }
 
-  async function handleApplyTip() {
+    async function handleApplyTip() {
     try {
-      const response = await api.patch(`/orders/${order.id}/tip`, { tipAmount: Number(tipValue) });
-      onPaid(response.data.order);
-      setApplyingTip(false);
+        const response = await api.patch(`/orders/${order.id}/tip`, { tipAmount: Number(tipValue) });
+        if (response.data.queued) {
+        setPayError('Offline — tip will apply once connection returns');
+        return;
+        }
+        onPaid(response.data.order);
+        setApplyingTip(false);
     } catch (err) {
-      setPayError(err.response?.data?.error || 'Failed to apply tip');
+        setPayError(err.response?.data?.error || 'Failed to apply tip');
     }
-  }
+    }
 
     async function handleCashPay() {
     setPayError('');
     try {
         const response = await api.post(`/payments/${order.id}/cash`, { amountReceived: Number(amountReceived) });
+        if (response.data.queued) {
+        setPayError('Payments require an internet connection. Please try again once reconnected.');
+        return;
+        }
         onPaid(response.data.order);
-        setChangeResult({
-        total: Number(order.total),
-        received: Number(amountReceived),
-        change: Number(amountReceived) - Number(order.total),
-        });
+        setShowPaymentModal(false);
+        setPayingCash(false);
+        setAmountReceived('');
+        onClose();
     } catch (err) {
         setPayError(err.response?.data?.error || 'Payment failed');
     }
     }
 
-  async function handleCardPay() {
+    async function handleCardPay() {
     setPayError('');
     const key = cardKey || uuidv4();
     setCardKey(key);
     try {
-      const response = await api.post(`/payments/${order.id}/card`, {
+        const response = await api.post(`/payments/${order.id}/card`, {
         paymentMethodId: 'pm_card_visa',
         idempotencyKey: key,
-      });
-      onPaid(response.data.order);
-      setShowPaymentModal(false);
-      setPayingCard(false);
-      onClose();
+        });
+        if (response.data.queued) {
+        setPayError('Payments require an internet connection. Please try again once reconnected.');
+        return;
+        }
+        onPaid(response.data.order);
+        setShowPaymentModal(false);
+        setPayingCard(false);
+        onClose();
     } catch (err) {
-      setPayError(err.response?.data?.error || 'Payment failed');
+        setPayError(err.response?.data?.error || 'Payment failed');
     }
-  }
+    }
 
   function closePaymentModal() {
   setShowPaymentModal(false);
