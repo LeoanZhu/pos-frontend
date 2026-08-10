@@ -4,6 +4,8 @@ import api from '../api/client.js';
 export async function syncQueuedActions() {
   const actions = await getQueuedActions();
 
+  if (actions.length === 0) return;
+
   for (const action of actions) {
     try {
       await api.request({
@@ -30,4 +32,6 @@ export async function syncQueuedActions() {
       }
     }
   }
+  window.dispatchEvent(new CustomEvent('offline-sync-complete'));
+
 }

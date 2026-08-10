@@ -32,19 +32,23 @@ export default function Register() {
     setActiveTab('open');
   }
 
-  useEffect(() => {
-    async function fetchOrders() {
-      try {
-        const response = await api.get('/orders');
-        setOrders(response.data.orders);
-      } catch (err) {
-        setError('Failed to load orders');
-      } finally {
-        setLoading(false);
-      }
+useEffect(() => {
+  async function fetchOrders() {
+    try {
+      const response = await api.get('/orders');
+      setOrders(response.data.orders);
+    } catch (err) {
+      setError('Failed to load orders');
+    } finally {
+      setLoading(false);
     }
-    fetchOrders();
-  }, []);
+  }
+
+  fetchOrders();
+
+  window.addEventListener('offline-sync-complete', fetchOrders);
+  return () => window.removeEventListener('offline-sync-complete', fetchOrders);
+}, []);
 
   useEffect(() => {
     if (!restaurant?.id) return;
