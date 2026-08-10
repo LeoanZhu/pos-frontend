@@ -114,10 +114,10 @@ export default function PublicOrder() {
           const qty = cart[item.id] || 0;
           return (
             <div key={item.id} className="public-item-card">
-              <div className="public-item-info">
-                <h3>{item.name}</h3>
+                <div className="public-item-info">
+                <span className="public-item-name">{item.name}</span>
                 <span className="public-item-price">${Number(item.price).toFixed(2)}</span>
-              </div>
+                </div>
               {qty === 0 ? (
                 <button className="public-item-add" onClick={() => addOne(item.id)}>+</button>
               ) : (
