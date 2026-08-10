@@ -1,28 +1,64 @@
 import { useState } from 'react';
 import api from '../api/client';
 
+const ALPHA_ROWS = [
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+  ['Z', 'X', 'C', 'V', 'B', 'N', 'M'],
+];
+
+const NUMERIC_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+
 export default function NewOrderModal({ onClose, onCreated }) {
   const [orderType, setOrderType] = useState('pickup');
   const [tableNumber, setTableNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [activeField, setActiveField] = useState('name');
   const [error, setError] = useState('');
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  async function handlePhoneBlur() {
-    if (!customerPhone) {
+  async function checkHistory(phone) {
+    if (!phone) {
       setHistory([]);
       return;
     }
     setHistoryLoading(true);
     try {
-      const response = await api.get(`/orders/by-phone/${customerPhone}`);
+      const response = await api.get(`/orders/by-phone/${phone}`);
       setHistory(response.data.orders);
     } catch (err) {
       setHistory([]);
     } finally {
       setHistoryLoading(false);
+    }
+  }
+
+  function handleKeyPress(key) {
+    if (activeField === 'name') {
+      setCustomerName((prev) => prev + key);
+    } else {
+      const next = customerPhone + key;
+      setCustomerPhone(next);
+      if (next.length === 10) checkHistory(next);
+    }
+  }
+
+  function handleSpace() {
+    if (activeField === 'name') setCustomerName((prev) => prev + ' ');
+  }
+
+  function handleBackspace() {
+    if (activeField === 'name') {
+      setCustomerName((prev) => prev.slice(0, -1));
+    } else {
+      setCustomerPhone((prev) => {
+        const next = prev.slice(0, -1);
+        if (next.length !== 10) setHistory([]);
+        return next;
+      });
     }
   }
 
@@ -42,70 +78,106 @@ export default function NewOrderModal({ onClose, onCreated }) {
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0, left: 0, right: 0, bottom: 0,
-        background: 'rgba(0,0,0,0.4)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <div style={{ background: 'white', padding: 24, width: 320, borderRadius: 8, position: 'relative' }}>
-        <button onClick={onClose} style={{ position: 'absolute', top: 12, right: 12 }}>×</button>
+    <div className="modal-overlay">
+      <div className="modal-card" style={{ width: 640, maxWidth: '95vw' }}>
+        <button onClick={onClose} style={{ position: 'absolute', top: 16, right: 16 }}>×</button>
 
         <h2>New Order</h2>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
           <button
+            className={orderType === 'pickup' ? 'primary' : ''}
             onClick={() => setOrderType('pickup')}
-            style={{ fontWeight: orderType === 'pickup' ? 'bold' : 'normal' }}
+            style={{ flex: 1 }}
           >
             Pickup
           </button>
           <button
+            className={orderType === 'delivery' ? 'primary' : ''}
             onClick={() => setOrderType('delivery')}
-            style={{ fontWeight: orderType === 'delivery' ? 'bold' : 'normal' }}
+            style={{ flex: 1 }}
           >
             Delivery
           </button>
         </div>
 
-        <div>
-          <label>Customer name</label><br />
+        <div className="field-group">
+          <label>Customer name</label>
           <input
             type="text"
             value={customerName}
+            onFocus={() => setActiveField('name')}
             onChange={(e) => setCustomerName(e.target.value)}
-          />
-          <label style={{ marginTop: 8, display: 'block' }}>Phone</label>
-          <input
-            type="text"
-            value={customerPhone}
-            onChange={(e) => setCustomerPhone(e.target.value)}
-            onBlur={handlePhoneBlur}
+            style={{ borderColor: activeField === 'name' ? 'var(--color-primary)' : undefined }}
           />
         </div>
 
-        {historyLoading && <p style={{ fontSize: 12 }}>Checking order history...</p>}
+        <div className="field-group">
+          <label>Phone</label>
+          <input
+            type="text"
+            value={customerPhone}
+            onFocus={() => setActiveField('phone')}
+            onChange={(e) => {
+              setCustomerPhone(e.target.value);
+              if (e.target.value.length === 10) checkHistory(e.target.value);
+            }}
+            style={{ borderColor: activeField === 'phone' ? 'var(--color-primary)' : undefined }}
+          />
+        </div>
+
+        {historyLoading && <p style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Checking order history...</p>}
 
         {!historyLoading && history.length > 0 && (
-          <div style={{ marginTop: 12, fontSize: 12, background: '#f4f4f4', padding: 8, borderRadius: 4 }}>
+          <div className="card" style={{ padding: 10, marginBottom: 12, fontSize: 12 }}>
             <strong>Order history ({history.length}):</strong>
             <ul style={{ margin: '4px 0 0', paddingLeft: 16 }}>
               {history.slice(0, 5).map((o) => (
                 <li key={o.id}>
-                  #{o.orderNumber} — {o.orderType} — {o.status} — ${o.total}
+                  #{o.orderNumber} — {o.orderType} — {o.status} — ${Number(o.total).toFixed(2)}
                 </li>
               ))}
             </ul>
           </div>
         )}
 
-        {error && <p style={{ color: 'red' }}>{error}</p>}
+        {/* On-screen keypad */}
+        <div style={{ marginTop: 8 }}>
+          {activeField === 'name' ? (
+            <div>
+              {ALPHA_ROWS.map((row, i) => (
+                <div key={i} style={{ display: 'flex', gap: 4, marginBottom: 4, justifyContent: 'center' }}>
+                  {row.map((key) => (
+                    <button key={key} onClick={() => handleKeyPress(key)} style={{ flex: 1, padding: '10px 0', fontSize: 13 }}>
+                      {key}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <div style={{ display: 'flex', gap: 4 }}>
+                <button onClick={handleSpace} style={{ flex: 3, padding: '10px 0' }}>Space</button>
+                <button onClick={handleBackspace} style={{ flex: 1, padding: '10px 0' }}>⌫</button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="keypad-grid">
+                {NUMERIC_KEYS.map((key) => (
+                  <button key={key} onClick={() => handleKeyPress(key)} style={{ fontSize: 18, padding: '14px 0' }}>
+                    {key}
+                  </button>
+                ))}
+                <button onClick={handleBackspace} style={{ fontSize: 18, padding: '14px 0' }}>⌫</button>
+              </div>
+            </div>
+          )}
+        </div>
 
-        <button onClick={handleCreate} style={{ marginTop: 16 }}>Create Order</button>
+        {error && <div className="banner error" style={{ marginTop: 12 }}>{error}</div>}
+
+        <button className="primary" onClick={handleCreate} style={{ marginTop: 16, width: '100%', padding: 12, fontSize: 16 }}>
+          Create Order
+        </button>
       </div>
     </div>
   );

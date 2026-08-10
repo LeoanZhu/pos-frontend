@@ -1,55 +1,77 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { useNavigate, Link } from 'react-router-dom';
+import api from '../api/client';
 import { useAuthStore } from '../store/authStore';
 
 export default function SignIn() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
   const login = useAuthStore((state) => state.login);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
+async function handleSubmit(e) {
+  e.preventDefault();
+  setError('');
 
-    try {
-      const response = await axios.post('http://localhost:4000/api/auth/signin', {
+  if (!email.trim() || !password) {
+    setError('Please fill in all fields');
+    return;
+  }
+
+  setSubmitting(true);
+
+  try {
+      const response = await api.post('/auth/signin', {
         ownerEmail: email,
         password,
       });
 
       login(response.data.token, response.data.restaurant);
-      navigate('/register');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.error || 'Something went wrong');
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
-    <div style={{ maxWidth: 300, margin: '80px auto' }}>
-      <h1>Sign In</h1>
-      {error && <p style={{ color: 'red' }}>{error}</p>}
-      <form onSubmit={handleSubmit}>
-        <div>
-          <label>Email</label><br />
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <label>Password</label><br />
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        <button type="submit" style={{ marginTop: 16 }}>Sign In</button>
-      </form>
+    <div className="auth-page">
+      <div className="card auth-card">
+        <h1>Sign In</h1>
+        <p style={{ color: 'var(--color-text-muted)', marginTop: -4 }}>Welcome back</p>
+
+        {error && <div className="banner error">{error}</div>}
+
+        <form onSubmit={handleSubmit}>
+          <div className="field-group">
+            <label>Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="field-group">
+            <label>Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="primary" disabled={submitting} style={{ width: '100%', marginTop: 4 }}>
+            {submitting ? 'Signing in...' : 'Sign In'}
+          </button>
+        </form>
+
+        <p style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: 'var(--color-text-muted)' }}>
+          Don't have an account? <Link to="/signup">Sign up</Link>
+        </p>
+      </div>
     </div>
   );
 }

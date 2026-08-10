@@ -4,15 +4,31 @@ import SignUp from './pages/SignUp';
 import Register from './pages/Register';
 import Menu from './pages/Menu';
 import Settings from './pages/Settings';
+import Reports from './pages/Reports';
+import Dashboard from './pages/Dashboard';
+import Website from './pages/Website';
+import PublicOrder from './pages/PublicOrder';
+import OrderConfirmation from './pages/OrderConfirmation';
+import Layout from './components/Layout';
+
 
 function App() {
   return (
     <Routes>
       <Route path="/" element={<SignIn />} />
       <Route path="/signup" element={<SignUp />} />
-      <Route path="/register" element={<Register />} />
-      <Route path="/menu" element={<Menu />} />
-      <Route path="/settings" element={<Settings />} />
+      <Route path="/order/:slug" element={<PublicOrder />} />
+      <Route path="/order/:slug/confirmation/:orderId" element={<OrderConfirmation />} />
+
+      <Route element={<Layout />}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/menu" element={<Menu />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/reports" element={<Reports />} />
+        <Route path="/website" element={<Website />} />
+        
+      </Route>
     </Routes>
   );
 }

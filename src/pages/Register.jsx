@@ -1,23 +1,24 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import api from '../api/client';
-import OrderDetailModal from '../components/OrderDetailModal';
+import OrderPanel from '../components/OrderPanel';
 import NewOrderModal from '../components/NewOrderModal';
-import { Link } from 'react-router-dom';
+import { useConnectionStore } from '../store/connectionStore';
+import ConflictBanner from '../components/ConflictBanner';
+import { socket } from '../socket.js';
 
 const OPEN_STATUSES = ['open', 'sentToKitchen', 'localPending', 'paymentFailed'];
 const PAID_STATUSES = ['paid', 'closed', 'refunded'];
 
- 
 export default function Register() {
   const restaurant = useAuthStore((state) => state.restaurant);
-  const logout = useAuthStore((state) => state.logout);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('open');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showNewOrder, setShowNewOrder] = useState(false);
+  const isOnline = useConnectionStore((state) => state.isOnline);
 
   function handleOrderPaid(updatedOrder) {
     setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)));
@@ -26,6 +27,7 @@ export default function Register() {
 
   function handleOrderCreated(newOrder) {
     setOrders((prev) => [newOrder, ...prev]);
+    setSelectedOrder(newOrder);
     setShowNewOrder(false);
     setActiveTab('open');
   }
@@ -41,76 +43,99 @@ export default function Register() {
         setLoading(false);
       }
     }
-
     fetchOrders();
   }, []);
+
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    socket.emit('join-restaurant', restaurant.id);
+
+    function handleOrderUpdate(updatedOrder) {
+      setOrders((prev) => {
+        const exists = prev.some((o) => o.id === updatedOrder.id);
+        if (exists) {
+          return prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o));
+        }
+        return [updatedOrder, ...prev];
+      });
+    }
+
+    socket.on('order:updated', handleOrderUpdate);
+    return () => socket.off('order:updated', handleOrderUpdate);
+  }, [restaurant?.id]);
 
   const openOrders = orders.filter((o) => OPEN_STATUSES.includes(o.status));
   const voidOrders = orders.filter((o) => o.status === 'voided');
   const paidOrders = orders.filter((o) => PAID_STATUSES.includes(o.status));
 
-  const tabs = {
-    open: openOrders,
-    void: voidOrders,
-    paid: paidOrders,
-  };
-
+  const tabs = { open: openOrders, void: voidOrders, paid: paidOrders };
   const visibleOrders = tabs[activeTab];
+  const activeOrder = orders.find((o) => o.id === selectedOrder?.id) || null;
 
   return (
-    <div style={{ padding: 24 }}>
-      <h1>Register</h1>
-      <p>Signed in as: {restaurant?.name}</p>
-      <button onClick={logout}>Sign Out</button>
-      <button onClick={() => setShowNewOrder(true)} style={{ marginLeft: 8 }}>+ New Order</button>
+    <div className="page">
+      <h1>Orders</h1>
 
-      <div style={{ marginTop: 24, display: 'flex', gap: 8 }}>
-        <button
-          onClick={() => setActiveTab('open')}
-          style={{ fontWeight: activeTab === 'open' ? 'bold' : 'normal' }}
-        >
-          Open ({openOrders.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('void')}
-          style={{ fontWeight: activeTab === 'void' ? 'bold' : 'normal' }}
-        >
-          Void ({voidOrders.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('paid')}
-          style={{ fontWeight: activeTab === 'paid' ? 'bold' : 'normal' }}
-        >
-          Paid ({paidOrders.length})
-        </button>
+      <div className={`banner ${isOnline ? 'online' : 'offline'}`}>
+        {isOnline ? '● Online' : '● Offline — changes will sync when reconnected'}
       </div>
 
-      <Link to="/menu">Menu</Link>
-      <Link to="/settings" style={{ marginLeft: 8 }}>Settings</Link>
+      <ConflictBanner />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div className="tab-bar">
+          <button className={activeTab === 'open' ? 'active' : ''} onClick={() => setActiveTab('open')}>
+            Open ({openOrders.length})
+          </button>
+          <button className={activeTab === 'void' ? 'active' : ''} onClick={() => setActiveTab('void')}>
+            Void ({voidOrders.length})
+          </button>
+          <button className={activeTab === 'paid' ? 'active' : ''} onClick={() => setActiveTab('paid')}>
+            Paid ({paidOrders.length})
+          </button>
+        </div>
+        <button className="primary" onClick={() => setShowNewOrder(true)}>+ New Order</button>
+      </div>
 
       {loading && <p>Loading...</p>}
-      {error && <p style={{ color: 'red' }}>{error}</p>}
-      {!loading && !error && visibleOrders.length === 0 && <p>No orders here.</p>}
+      {error && <div className="banner error">{error}</div>}
+      {!loading && !error && visibleOrders.length === 0 && (
+        <p style={{ color: 'var(--color-text-muted)' }}>No orders here.</p>
+      )}
 
-      <ul>
+      <div className="order-card-grid">
         {visibleOrders.map((order) => (
-          <li key={order.id} onClick={() => setSelectedOrder(order)} style={{ cursor: 'pointer' }}>
-            Order #{order.orderNumber} — {order.orderType} — {order.status} — ${order.total}
-          </li>
+          <div
+            key={order.id}
+            className={`order-card${selectedOrder?.id === order.id ? ' selected' : ''}`}
+            onClick={() => setSelectedOrder(order)}
+          >
+            <strong>
+              Order #{order.orderNumber}
+              {order.origin === 'online' && <span className="badge online" style={{ marginLeft: 8 }}>Online</span>}
+            </strong>
+            <span className={`badge status-${order.status === 'voided' ? 'voided' : order.status === 'paid' ? 'paid' : 'open'}`}>
+              {order.status}
+            </span>
+            <span>${Number(order.total).toFixed(2)}</span>
+          </div>
         ))}
-      </ul>
-      <OrderDetailModal
-        order={selectedOrder}
-        onClose={() => setSelectedOrder(null)}
-        onPaid={handleOrderPaid}
-        />
+      </div>
 
-        {showNewOrder && (
-            <NewOrderModal
-                onClose={() => setShowNewOrder(false)}
-                onCreated={handleOrderCreated}
-            />
+        {activeOrder && (
+                <OrderPanel
+                order={activeOrder}
+                onPaid={handleOrderPaid}
+                onClose={() => setSelectedOrder(null)}
+                />
             )}
+
+      {showNewOrder && (
+        <NewOrderModal
+          onClose={() => setShowNewOrder(false)}
+          onCreated={handleOrderCreated}
+        />
+      )}
     </div>
   );
 }
