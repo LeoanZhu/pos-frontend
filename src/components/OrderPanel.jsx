@@ -217,8 +217,9 @@ export default function OrderPanel({ order, onPaid, onClose }) {
   }
 
     async function handleApplyTip() {
-    try {
-        const response = await api.patch(`/orders/${order.id}/tip`, { tipAmount: Number(tipValue) });
+      try {
+        const clientSentAt = Date.now();
+        const response = await api.patch(`/orders/${order.id}/tip`, { tipAmount: Number(tipValue), clientSentAt });
         if (response.data.queued) {
         setPayError('Offline — tip will apply once connection returns');
         return;
