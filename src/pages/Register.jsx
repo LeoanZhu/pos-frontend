@@ -55,13 +55,18 @@ useEffect(() => {
     socket.emit('join-restaurant', restaurant.id);
 
     function handleOrderUpdate(updatedOrder) {
-      setOrders((prev) => {
-        const exists = prev.some((o) => o.id === updatedOrder.id);
+    if (updatedOrder._emittedAt) {
+        const latency = Date.now() - updatedOrder._emittedAt;
+        console.log(`Real-time sync latency: ${latency}ms`);
+    }
+    const { _emittedAt, ...cleanOrder } = updatedOrder;
+    setOrders((prev) => {
+        const exists = prev.some((o) => o.id === cleanOrder.id);
         if (exists) {
-          return prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o));
+        return prev.map((o) => (o.id === cleanOrder.id ? cleanOrder : o));
         }
-        return [updatedOrder, ...prev];
-      });
+        return [cleanOrder, ...prev];
+    });
     }
 
     socket.on('order:updated', handleOrderUpdate);
